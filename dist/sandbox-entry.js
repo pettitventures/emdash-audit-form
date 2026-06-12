@@ -126,12 +126,13 @@ function metaLine(data) {
 }
 var PAGE_SIZE = 10;
 function submissionTitle(data, fallbackId) {
-  const name = String(data.fields["name"] ?? "").trim();
+  const practice = String(data.fields["practiceName"] ?? "").trim();
+  const contact = String(data.fields["contactName"] ?? data.fields["name"] ?? "").trim();
   const email = String(data.fields["email"] ?? "").trim();
-  if (name && email) return `${name} \u2022 ${email}`;
-  if (name) return name;
-  if (email) return email;
-  return fallbackId;
+  if (practice && contact) return `${practice} \u2022 ${contact}`;
+  if (practice) return practice;
+  if (contact && email) return `${contact} \u2022 ${email}`;
+  return contact || email || fallbackId;
 }
 async function buildSubmissionsList(filters, ctx, toast) {
   const submissions = ctx.storage["submissions"];
@@ -157,11 +158,8 @@ async function buildSubmissionsList(filters, ctx, toast) {
     const q = filters.search.toLowerCase();
     items = items.filter((i) => {
       const d = i.data;
-      const name = String(d.fields["name"] ?? "").toLowerCase();
-      const email = String(d.fields["email"] ?? "").toLowerCase();
-      const msg = String(d.fields["message"] ?? "").toLowerCase();
-      const slug = (d.pageSlug ?? "").toLowerCase();
-      return name.includes(q) || email.includes(q) || msg.includes(q) || slug.includes(q);
+      const haystack = Object.values(d.fields ?? {}).map((v) => String(v ?? "")).concat(d.pageSlug ?? "").join(" ").toLowerCase();
+      return haystack.includes(q);
     });
   }
   const totalFiltered = items.length;
@@ -730,6 +728,23 @@ async function handleSubmit(routeCtx, ctx) {
   } catch (err) {
     ctx.log.error("Contact form: failed to save submission", { error: String(err) });
     return { ok: false, error: "server_error" };
+  }
+  try {
+    const mail = ctx.email;
+    if (mail && typeof mail.send === "function") {
+      const notifyTo = await ctx.kv.get("settings:notifyEmail") ?? "hello@storyllc.com";
+      const f = payload.fields;
+      const body = form.fields.map((fl) => `${fl.label}: ${String(f[fl.name] ?? "")}`).join("\n");
+      await mail.send({
+        to: notifyTo,
+        subject: `New growth-audit request: ${String(f["practiceName"] ?? "a practice")}`,
+        text: `New audit request${submission.pageSlug ? ` from ${submission.pageSlug}` : ""}:
+
+${body}`
+      });
+    }
+  } catch (err) {
+    ctx.log.error("Contact form: notify email failed", { error: String(err) });
   }
   return { ok: true, submissionId: id };
 }

@@ -33,12 +33,13 @@ interface BlockResponse {
 const PAGE_SIZE = 10;
 
 function submissionTitle(data: ContactFormSubmission, fallbackId: string): string {
-  const name = String(data.fields["name"] ?? "").trim();
+  const practice = String(data.fields["practiceName"] ?? "").trim();
+  const contact = String(data.fields["contactName"] ?? data.fields["name"] ?? "").trim();
   const email = String(data.fields["email"] ?? "").trim();
-  if (name && email) return `${name} • ${email}`;
-  if (name) return name;
-  if (email) return email;
-  return fallbackId;
+  if (practice && contact) return `${practice} • ${contact}`;
+  if (practice) return practice;
+  if (contact && email) return `${contact} • ${email}`;
+  return contact || email || fallbackId;
 }
 
 // ---------------------------------------------------------------------------
@@ -79,11 +80,12 @@ export async function buildSubmissionsList(
     const q = filters.search.toLowerCase();
     items = items.filter((i) => {
       const d = i.data;
-      const name = String(d.fields["name"] ?? "").toLowerCase();
-      const email = String(d.fields["email"] ?? "").toLowerCase();
-      const msg = String(d.fields["message"] ?? "").toLowerCase();
-      const slug = (d.pageSlug ?? "").toLowerCase();
-      return name.includes(q) || email.includes(q) || msg.includes(q) || slug.includes(q);
+      const haystack = Object.values(d.fields ?? {})
+        .map((v) => String(v ?? ""))
+        .concat(d.pageSlug ?? "")
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
     });
   }
 

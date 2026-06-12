@@ -141,5 +141,25 @@ export async function handleSubmit(routeCtx: any, ctx: PluginContext): Promise<u
     return { ok: false, error: "server_error" };
   }
 
+  // Notify the team via the active email transport (sendmail on WPMU DEV).
+  // Best-effort: a mail failure must never lose an already-stored lead.
+  try {
+    const mail = (ctx as any).email;
+    if (mail && typeof mail.send === "function") {
+      const notifyTo = (await ctx.kv.get<string>("settings:notifyEmail")) ?? "hello@storyllc.com";
+      const f = payload.fields as Record<string, unknown>;
+      const body = form.fields
+        .map((fl) => `${fl.label}: ${String(f[fl.name] ?? "")}`)
+        .join("\n");
+      await mail.send({
+        to: notifyTo,
+        subject: `New growth-audit request: ${String(f["practiceName"] ?? "a practice")}`,
+        text: `New audit request${submission.pageSlug ? ` from ${submission.pageSlug}` : ""}:\n\n${body}`,
+      });
+    }
+  } catch (err) {
+    ctx.log.error("Contact form: notify email failed", { error: String(err) });
+  }
+
   return { ok: true, submissionId: id };
 }
